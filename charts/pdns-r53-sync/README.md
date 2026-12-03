@@ -256,8 +256,22 @@ Notes:
   (they apply from 10 records on: one change is at most 10 % against the 30 % / 20 % limits).
 - Failover writes, so its Poweradmin user needs edit rights on the zone (permission template with
   `zone_content_edit_own`). By default it uses the sync's `POWERADMIN_API_KEY`; set
-  `failover.apiKeySecretKey` to a separate key in `secretEnv.existingSecret` to keep the sync's key
-  read-only. It never needs AWS credentials.
+  `failover.apiKeySecretKey` to give it a separate editor key and keep the sync's key read-only.
+  That key is mounted into the failover pod only (the sync pod never gets it, and the failover pod
+  never gets AWS credentials). It is a key of `secretEnv.existingSecret`, or, when the chart creates
+  the Secret, an extra entry of `secretEnv.values`:
+
+  ```yaml
+  secretEnv:
+    values:
+      POWERADMIN_API_KEY: "<read-only key>"            # sync
+      AWS_ACCESS_KEY_ID: "<...>"
+      AWS_SECRET_ACCESS_KEY: "<...>"
+      POWERADMIN_FAILOVER_API_KEY: "<editor key>"      # failover only
+  failover:
+    enabled: true
+    apiKeySecretKey: POWERADMIN_FAILOVER_API_KEY
+  ```
 - Probes come from the cluster: put the checker where its view of the members is representative,
   and make `/healthz` on the members cheap. With `networkPolicy.enabled` the failover pod may reach
   TCP/443 to public addresses (Poweradmin) and the check ports to any address.

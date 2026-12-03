@@ -173,8 +173,9 @@ failover:
   # Liveness fails when the loop has not ticked for this long (>= 3 x the shortest check interval)
   livenessMaxAge: 300
   # Failover writes, so its Poweradmin user needs edit rights on the zone. Empty = reuse the sync's
-  # POWERADMIN_API_KEY. Set a key name of secretEnv.existingSecret to give failover its own editor key
-  # and keep the sync's key read-only.
+  # POWERADMIN_API_KEY. Set a key name to give failover its own editor key and keep the sync's key
+  # read-only: a key of secretEnv.existingSecret, or (without existingSecret) an extra entry of
+  # secretEnv.values, e.g. POWERADMIN_FAILOVER_API_KEY. That key is mounted into the failover pod only.
   apiKeySecretKey: ""
   groups: []
   # - name: edge                     # managed record, relative to the zone ("@" for the apex)

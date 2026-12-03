@@ -95,6 +95,66 @@ def test_separate_editor_key(values):
     assert any(e['name'] == 'POWERADMIN_API_KEY__FILE' and e['value'].endswith('/POWERADMIN_API_KEY') for e in sync)
 
 
+def _secret_items(pod_spec):
+    return [i['key'] for i in next(v for v in pod_spec['volumes'] if v['name'] == 'secret-env')['secret']['items']]
+
+
+def _env(pod_spec):
+    return {e['name']: e.get('value') for e in pod_spec['containers'][0]['env']}
+
+
+VALUES_SECRETS = ['--set', 'secretEnv.existingSecret=', '--set', 'secretEnv.values.POWERADMIN_API_KEY=ro-key',
+                  '--set', 'secretEnv.values.AWS_ACCESS_KEY_ID=ak', '--set', 'secretEnv.values.AWS_SECRET_ACCESS_KEY=sk']
+
+
+def test_separate_editor_key_from_secret_env_values(values):
+    """Without existingSecret the chart builds the Secret from secretEnv.values; the editor key goes to failover only."""
+    docs = render('-f', values, *VALUES_SECRETS, '--set', 'secretEnv.values.POWERADMIN_FAILOVER_API_KEY=editor-key',
+                  '--set', 'failover.apiKeySecretKey=POWERADMIN_FAILOVER_API_KEY')
+    secret = by_kind(docs, 'Secret')['dns-sync-pdns-r53-sync-env']
+    assert secret['stringData']['POWERADMIN_FAILOVER_API_KEY'] == 'editor-key'
+    deps = by_kind(docs, 'Deployment')
+    fo = deps['dns-sync-pdns-r53-sync-failover']['spec']['template']['spec']
+    assert _secret_items(fo) == ['POWERADMIN_FAILOVER_API_KEY']
+    fo_env = _env(fo)
+    assert fo_env['POWERADMIN_API_KEY__FILE'].endswith('/POWERADMIN_FAILOVER_API_KEY')
+    assert not any(k.startswith('AWS') for k in fo_env)
+    sync = deps['dns-sync-pdns-r53-sync']['spec']['template']['spec']
+    assert 'POWERADMIN_FAILOVER_API_KEY' not in _secret_items(sync)
+    assert sorted(_secret_items(sync)) == ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'POWERADMIN_API_KEY']
+    sync_env = _env(sync)
+    assert 'POWERADMIN_FAILOVER_API_KEY__FILE' not in sync_env
+    assert sync_env['POWERADMIN_API_KEY__FILE'].endswith('/POWERADMIN_API_KEY')
+
+
+def test_editor_key_stays_out_of_sync_even_when_failover_disabled():
+    docs = render(*VALUES_SECRETS, '--set', 'secretEnv.values.POWERADMIN_FAILOVER_API_KEY=editor-key',
+                  '--set', 'failover.apiKeySecretKey=POWERADMIN_FAILOVER_API_KEY')
+    sync = by_kind(docs, 'Deployment')['dns-sync-pdns-r53-sync']['spec']['template']['spec']
+    assert 'POWERADMIN_FAILOVER_API_KEY' not in _secret_items(sync)
+    assert 'POWERADMIN_FAILOVER_API_KEY__FILE' not in _env(sync)
+
+
+def test_editor_key_mapped_in_existing_secret_keys_is_not_given_to_sync(values):
+    docs = render('-f', values, '--set', 'secretEnv.existingSecret=dns-sync',
+                  '--set', 'secretEnv.existingSecretKeys.POWERADMIN_API_KEY=pa-ro',
+                  '--set', 'secretEnv.existingSecretKeys.AWS_ACCESS_KEY_ID=ak',
+                  '--set', 'secretEnv.existingSecretKeys.AWS_SECRET_ACCESS_KEY=sk',
+                  '--set', 'secretEnv.existingSecretKeys.AWS_SESSION_TOKEN=pa-editor',
+                  '--set', 'failover.apiKeySecretKey=pa-editor')
+    deps = by_kind(docs, 'Deployment')
+    sync = deps['dns-sync-pdns-r53-sync']['spec']['template']['spec']
+    assert 'pa-editor' not in _secret_items(sync)
+    assert _secret_items(deps['dns-sync-pdns-r53-sync-failover']['spec']['template']['spec']) == ['pa-editor']
+
+
+def test_sync_key_name_as_failover_key_means_shared_key(values):
+    docs = render('-f', values, *VALUES_SECRETS, '--set', 'failover.apiKeySecretKey=POWERADMIN_API_KEY')
+    deps = by_kind(docs, 'Deployment')
+    assert _secret_items(deps['dns-sync-pdns-r53-sync-failover']['spec']['template']['spec']) == ['POWERADMIN_API_KEY']
+    assert 'POWERADMIN_API_KEY' in _secret_items(deps['dns-sync-pdns-r53-sync']['spec']['template']['spec'])
+
+
 @pytest.mark.parametrize(
     'args, message',
     [
@@ -105,8 +165,13 @@ def test_separate_editor_key(values):
         (['--set', 'failover.enabled=true', '--set', 'failover.groups[0].name=edge', '--set', 'failover.groups[0].members[0].name=a',
           '--set', 'failover.groups[0].mode=weighted'], 'mode'),
         (['--set', 'failover.enabled=true', '--set', 'failover.groups[0].name=edge', '--set', 'failover.groups[0].members[0].name=a',
-          '--set', 'failover.apiKeySecretKey=k', '--set', 'secretEnv.existingSecret=', '--set', 'secretEnv.values.POWERADMIN_API_KEY=x',
-          '--set', 'secretEnv.values.AWS_ACCESS_KEY_ID=x', '--set', 'secretEnv.values.AWS_SECRET_ACCESS_KEY=x'], 'needs secretEnv.existingSecret'),
+          '--set', 'failover.apiKeySecretKey=POWERADMIN_FAILOVER_API_KEY', '--set', 'secretEnv.existingSecret=',
+          '--set', 'secretEnv.values.POWERADMIN_API_KEY=x', '--set', 'secretEnv.values.AWS_ACCESS_KEY_ID=x',
+          '--set', 'secretEnv.values.AWS_SECRET_ACCESS_KEY=x'], 'failover.apiKeySecretKey=POWERADMIN_FAILOVER_API_KEY not found in secretEnv.values'),
+        (['--set', 'failover.enabled=true', '--set', 'failover.groups[0].name=edge', '--set', 'failover.groups[0].members[0].name=a',
+          '--set', 'secretEnv.existingSecret=', '--set', 'secretEnv.values.POWERADMIN_API_KEY=x', '--set', 'secretEnv.values.AWS_ACCESS_KEY_ID=x',
+          '--set', 'secretEnv.values.AWS_SECRET_ACCESS_KEY=x', '--set', 'secretEnv.values.POWERADMIN_FAILOVR_KEY=y'],
+         'secretEnv.values.POWERADMIN_FAILOVR_KEY is not used'),
     ],
 )
 def test_rejected_failover_values(args, message):

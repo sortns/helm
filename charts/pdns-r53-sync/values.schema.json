@@ -77,7 +77,8 @@
         },
         "values": {
           "type": "object",
-          "propertyNames": { "enum": ["POWERADMIN_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"] },
+          "description": "POWERADMIN_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, plus the key named in failover.apiKeySecretKey (checked by the templates)",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "additionalProperties": { "type": ["string", "null"] }
         }
       }
@@ -173,7 +174,7 @@
         "enabled": { "type": "boolean" },
         "dryRun": { "type": "boolean" },
         "livenessMaxAge": { "type": "number", "minimum": 30 },
-        "apiKeySecretKey": { "type": "string" },
+        "apiKeySecretKey": { "type": "string", "pattern": "^([-._a-zA-Z0-9]+)?$" },
         "groups": {
           "type": "array",
           "items": {

@@ -1,9 +1,12 @@
 {{- if .Values.failover.enabled -}}
 {{- $secretKeys := include "pdns-r53-sync.secretKeys" . | fromJson -}}
 {{- $paKey := get $secretKeys "POWERADMIN_API_KEY" -}}
-{{- with .Values.failover.apiKeySecretKey -}}
+{{- with include "pdns-r53-sync.failover.apiKeySecretKey" . -}}
 {{- if not $.Values.secretEnv.existingSecret -}}
-{{- fail "failover.apiKeySecretKey needs secretEnv.existingSecret" -}}
+{{- /* the chart creates the Secret from secretEnv.values: the editor key must be among them */ -}}
+{{- if eq (toString (get $.Values.secretEnv.values .)) "" -}}
+{{- fail (printf "failover.apiKeySecretKey=%s not found in secretEnv.values" .) -}}
+{{- end -}}
 {{- end -}}
 {{- $paKey = . -}}
 {{- end -}}

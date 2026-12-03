@@ -90,9 +90,12 @@ With an existing Secret and no explicit mapping, keys are expected to be named l
 */}}
 {{- define "pdns-r53-sync.secretKeys" -}}
 {{- $keys := dict -}}
+{{- $foKey := include "pdns-r53-sync.failover.apiKeySecretKey" . -}}
+{{- $known := list "POWERADMIN_API_KEY" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_SESSION_TOKEN" -}}
 {{- if .Values.secretEnv.existingSecret -}}
   {{- if .Values.secretEnv.existingSecretKeys -}}
-    {{- $keys = .Values.secretEnv.existingSecretKeys -}}
+    {{- /* copy: unset below must not touch .Values */ -}}
+    {{- $keys = deepCopy .Values.secretEnv.existingSecretKeys -}}
   {{- else -}}
     {{- $_ := set $keys "POWERADMIN_API_KEY" "POWERADMIN_API_KEY" -}}
     {{- if eq .Values.route53.credentials "secret" -}}
@@ -102,8 +105,19 @@ With an existing Secret and no explicit mapping, keys are expected to be named l
   {{- end -}}
 {{- else -}}
   {{- range $name, $value := .Values.secretEnv.values -}}
+    {{- if and (not (has $name $known)) (ne $name $foKey) -}}
+      {{- fail (printf "secretEnv.values.%s is not used by the chart (known: %s; or name it in failover.apiKeySecretKey)" $name (join ", " $known)) -}}
+    {{- end -}}
     {{- if ne (toString $value) "" -}}
       {{- $_ := set $keys $name $name -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* The failover editor key belongs to the failover pod only: never mount it into the sync pod */ -}}
+{{- if $foKey -}}
+  {{- range $name, $key := (deepCopy $keys) -}}
+    {{- if and (eq $key $foKey) (ne $name "POWERADMIN_API_KEY") -}}
+      {{- $_ := unset $keys $name -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -199,4 +213,12 @@ Failover groups as YAML, validated for what the schema cannot express.
 {{- end -}}
 {{- end -}}
 {{- toYaml (dict "groups" .Values.failover.groups) -}}
+{{- end }}
+
+{{/*
+Secret key holding the failover's own Poweradmin key ("" = reuse the sync's POWERADMIN_API_KEY).
+*/}}
+{{- define "pdns-r53-sync.failover.apiKeySecretKey" -}}
+{{- $k := .Values.failover.apiKeySecretKey | default "" -}}
+{{- if ne $k "POWERADMIN_API_KEY" -}}{{- $k -}}{{- end -}}
 {{- end }}
