@@ -109,6 +109,55 @@ class MockPoweradmin:
                     return self._send(200, {'success': True, 'data': out, 'message': 'Records retrieved successfully'})
                 return self._send(404, {'error': True, 'message': 'Endpoint not found'})
 
+            def do_POST(self):
+                # POST /api/v2/zones/{id}/records/bulk: all-or-nothing, one serial bump (ZonesRecordsBulkController)
+                url = urlparse(self.path)
+                body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+                mock.requests.append((url.path, body, self.headers.get('X-API-Key')))
+                if self.headers.get('X-API-Key') != mock.api_key:
+                    return self._send(401, {'success': False, 'data': None, 'message': 'Unauthorized: Invalid credentials'})
+                m = re.fullmatch(r'/api/v2/zones/(\d+)/records/bulk', url.path)
+                if not m:
+                    return self._send(404, {'error': True, 'message': 'Endpoint not found'})
+                zone_id = int(m.group(1))
+                zone = mock.zones.get(zone_id)
+                if zone is None:
+                    return self._send(404, {'success': False, 'data': None, 'message': 'Zone not found'})
+                ops = body.get('operations') or []
+                if not ops:
+                    return self._send(400, {'success': False, 'data': None, 'message': 'At least one operation is required'})
+                records = [dict(r) for r in zone['records']]
+                counts = {'created': 0, 'updated': 0, 'deleted': 0}
+                for i, op in enumerate(ops):
+                    action = op.get('action')
+                    if action == 'create':
+                        name = op['name']
+                        fqdn = zone['name'] if name in ('@', '') else (name if name.endswith(zone['name']) else f"{name}.{zone['name']}")
+                        records.append({'id': mock._next_id, 'name': fqdn, 'type': op['type'], 'content': op['content'],
+                                        'ttl': op.get('ttl', 3600), 'priority': 0, 'disabled': bool(op.get('disabled', False)), 'auth': True})
+                        mock._next_id += 1
+                        counts['created'] += 1
+                    elif action in ('update', 'delete'):
+                        rec = next((r for r in records if r['id'] == op.get('id')), None)
+                        if rec is None:
+                            return self._send(404, {'success': False, 'message': 'Bulk operations failed',
+                                                    'data': {'failed': 1, 'errors': [f'Operation {i} ({action}): Record not found in this zone']}})
+                        if action == 'delete':
+                            records.remove(rec)
+                            counts['deleted'] += 1
+                        else:
+                            for k in ('content', 'ttl', 'disabled'):
+                                if k in op:
+                                    rec[k] = op[k]
+                            counts['updated'] += 1
+                    else:
+                        return self._send(400, {'success': False, 'message': 'Bulk operations failed',
+                                                'data': {'failed': 1, 'errors': [f'Operation {i} ({action}): Invalid action']}})
+                zone['records'] = records
+                mock.bump_serial(zone_id)
+                return self._send(200, {'success': True, 'message': 'Bulk operations completed successfully',
+                                        'data': {'total_operations': len(ops), **counts, 'failed': 0, 'errors': []}})
+
             def log_message(self, *args):
                 pass
 

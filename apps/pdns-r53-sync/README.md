@@ -5,7 +5,7 @@ which documents deployment, Poweradmin/IAM preparation and metrics.
 
 | Path | |
 |---|---|
-| `pa_sync/poweradmin.py` | read-only Poweradmin API v2 client (formats verified against 4.2.6) |
+| `pa_sync/poweradmin.py` | Poweradmin API v2 client: reads, plus the bulk write used by failover (formats verified against 4.2.6) |
 | `pa_sync/source.py` | octoDNS source: Poweradmin records → octoDNS records, skip rules |
 | `pa_sync/route53.py` | octodns-route53 provider plus TLSA and SSHFP, which Route53 supports but the provider does not map |
 | `pa_sync/processors.py` | Route53-side normalisation (dot-less targets written by other tools count as FQDNs) |
@@ -13,7 +13,8 @@ which documents deployment, Poweradmin/IAM preparation and metrics.
 | `pa_sync/guard.py` | refuses to sync unless the pinned hosted zone is the only public one with that name |
 | `pa_sync/settings.py` | env settings, `<NAME>__FILE` secrets, invariant checks on the octoDNS config |
 | `pa_sync/daemon.py` | serial polling loop, `/metrics` and `/healthz` on :9100 |
-| `pa_sync/__main__.py` | `python -m pa_sync run|plan|check` |
+| `pa_sync/failover.py` | `failover` command: health checks, failover/multivalue decisions, bulk writes to Poweradmin, `/metrics` `/healthz` `/readyz` |
+| `pa_sync/__main__.py` | `python -m pa_sync run|plan|check|failover` |
 | `tests/` | unit tests, Poweradmin mock, moto e2e, chart rendering checks |
 
 ## Development

@@ -90,9 +90,12 @@ With an existing Secret and no explicit mapping, keys are expected to be named l
 */}}
 {{- define "pdns-r53-sync.secretKeys" -}}
 {{- $keys := dict -}}
+{{- $foKey := include "pdns-r53-sync.failover.apiKeySecretKey" . -}}
+{{- $known := list "POWERADMIN_API_KEY" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_SESSION_TOKEN" -}}
 {{- if .Values.secretEnv.existingSecret -}}
   {{- if .Values.secretEnv.existingSecretKeys -}}
-    {{- $keys = .Values.secretEnv.existingSecretKeys -}}
+    {{- /* copy: unset below must not touch .Values */ -}}
+    {{- $keys = deepCopy .Values.secretEnv.existingSecretKeys -}}
   {{- else -}}
     {{- $_ := set $keys "POWERADMIN_API_KEY" "POWERADMIN_API_KEY" -}}
     {{- if eq .Values.route53.credentials "secret" -}}
@@ -102,8 +105,19 @@ With an existing Secret and no explicit mapping, keys are expected to be named l
   {{- end -}}
 {{- else -}}
   {{- range $name, $value := .Values.secretEnv.values -}}
+    {{- if and (not (has $name $known)) (ne $name $foKey) -}}
+      {{- fail (printf "secretEnv.values.%s is not used by the chart (known: %s; or name it in failover.apiKeySecretKey)" $name (join ", " $known)) -}}
+    {{- end -}}
     {{- if ne (toString $value) "" -}}
       {{- $_ := set $keys $name $name -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* The failover editor key belongs to the failover pod only: never mount it into the sync pod */ -}}
+{{- if $foKey -}}
+  {{- range $name, $key := (deepCopy $keys) -}}
+    {{- if and (eq $key $foKey) (ne $name "POWERADMIN_API_KEY") -}}
+      {{- $_ := unset $keys $name -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
@@ -155,4 +169,56 @@ Names left alone on both sides: user patterns plus ACM DNS validation records (_
 {{- define "pdns-r53-sync.rejectNetworks" -}}
 {{- $base := list "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16" "::1/128" "fc00::/7" "fe80::/10" -}}
 {{- toJson (uniq (concat $base .Values.filters.extraRejectNetworks)) -}}
+{{- end }}
+
+{{/*
+Failover component: its own name label, so the sync Deployment/Service selectors never match its pods.
+*/}}
+{{- define "pdns-r53-sync.failover.fullname" -}}
+{{- printf "%s-failover" (include "pdns-r53-sync.fullname" . | trunc 54 | trimSuffix "-") -}}
+{{- end }}
+
+{{- define "pdns-r53-sync.failover.selectorLabels" -}}
+app.kubernetes.io/name: {{ printf "%s-failover" (include "pdns-r53-sync.name" . | trunc 54 | trimSuffix "-") }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: failover
+{{- end }}
+
+{{- define "pdns-r53-sync.failover.labels" -}}
+helm.sh/chart: {{ include "pdns-r53-sync.chart" . }}
+{{ include "pdns-r53-sync.failover.selectorLabels" . }}
+app.kubernetes.io/part-of: {{ include "pdns-r53-sync.name" . }}
+{{- if .Chart.AppVersion }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
+Failover groups as YAML, validated for what the schema cannot express.
+*/}}
+{{- define "pdns-r53-sync.failover.config" -}}
+{{- if not .Values.failover.groups -}}
+{{- fail "failover.enabled needs at least one entry in failover.groups" -}}
+{{- end -}}
+{{- $seen := dict -}}
+{{- range .Values.failover.groups -}}
+{{- $key := printf "%s/%s" (lower .name | trimSuffix ".") (default "A" .type) -}}
+{{- if hasKey $seen $key -}}
+{{- fail (printf "failover.groups: %s is defined twice" $key) -}}
+{{- end -}}
+{{- $_ := set $seen $key true -}}
+{{- if has (lower .name | trimSuffix ".") $.Values.filters.rejectNames -}}
+{{- fail (printf "failover group %s is listed in filters.rejectNames: the sync would never publish it" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml (dict "groups" .Values.failover.groups) -}}
+{{- end }}
+
+{{/*
+Secret key holding the failover's own Poweradmin key ("" = reuse the sync's POWERADMIN_API_KEY).
+*/}}
+{{- define "pdns-r53-sync.failover.apiKeySecretKey" -}}
+{{- $k := .Values.failover.apiKeySecretKey | default "" -}}
+{{- if ne $k "POWERADMIN_API_KEY" -}}{{- $k -}}{{- end -}}
 {{- end }}

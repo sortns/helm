@@ -1,0 +1,151 @@
+{{- if .Values.failover.enabled -}}
+{{- $secretKeys := include "pdns-r53-sync.secretKeys" . | fromJson -}}
+{{- $paKey := get $secretKeys "POWERADMIN_API_KEY" -}}
+{{- with include "pdns-r53-sync.failover.apiKeySecretKey" . -}}
+{{- if not $.Values.secretEnv.existingSecret -}}
+{{- /* the chart creates the Secret from secretEnv.values: the editor key must be among them */ -}}
+{{- if eq (toString (get $.Values.secretEnv.values .)) "" -}}
+{{- fail (printf "failover.apiKeySecretKey=%s not found in secretEnv.values" .) -}}
+{{- end -}}
+{{- end -}}
+{{- $paKey = . -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pdns-r53-sync.failover.fullname" . }}
+  labels:
+    {{- include "pdns-r53-sync.failover.labels" . | nindent 4 }}
+spec:
+  # Exactly one writer of the failover records: no replicas knob, no overlap on rollout
+  replicas: 1
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "pdns-r53-sync.failover.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/failover-configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.metrics.scrapeAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.metrics.port | quote }}
+        prometheus.io/path: /metrics
+        {{- end }}
+        {{- with .Values.failover.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "pdns-r53-sync.failover.selectorLabels" . | nindent 8 }}
+        {{- with .Values.failover.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "pdns-r53-sync.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: failover
+          image: "{{ .Values.image.repository }}:{{ include "pdns-r53-sync.imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["failover"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+          env:
+            - name: PA_SYNC_ZONE
+              value: {{ include "pdns-r53-sync.zone" . | quote }}
+            - name: PA_SYNC_POWERADMIN_URL
+              value: {{ required "poweradmin.url is required" .Values.poweradmin.url | quote }}
+            - name: PA_SYNC_VERIFY_TLS
+              value: {{ .Values.poweradmin.verifyTls | quote }}
+            - name: PA_SYNC_HTTP_TIMEOUT
+              value: {{ .Values.poweradmin.timeoutSeconds | quote }}
+            - name: PA_FAILOVER_DRY_RUN
+              value: {{ .Values.failover.dryRun | quote }}
+            - name: PA_FAILOVER_LIVENESS_MAX_AGE
+              value: {{ .Values.failover.livenessMaxAge | quote }}
+            - name: PA_FAILOVER_CONFIG
+              value: /config/failover.yaml
+            - name: PA_SYNC_METRICS_PORT
+              value: {{ .Values.metrics.port | quote }}
+            - name: PA_SYNC_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            # Only the Poweradmin key; this component never talks to AWS
+            - name: POWERADMIN_API_KEY__FILE
+              value: "{{ .Values.secretEnv.mountPath }}/{{ $paKey }}"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.failover.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: secret-env
+              mountPath: {{ .Values.secretEnv.mountPath }}
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "pdns-r53-sync.failover.fullname" . }}
+        - name: secret-env
+          secret:
+            secretName: {{ include "pdns-r53-sync.secretName" . }}
+            defaultMode: 0440
+            items:
+              - key: {{ $paKey }}
+                path: {{ $paKey }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      {{- with .Values.failover.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.failover.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.failover.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

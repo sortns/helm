@@ -29,3 +29,11 @@ WARNING: secrets were passed through values (secretEnv.values) and are stored in
 Go live only after reviewing the plan:
   helm -n {{ .Release.Namespace }} upgrade {{ .Release.Name }} <chart> --reuse-values --set sync.dryRun=false
 {{- end }}
+{{- if .Values.failover.enabled }}
+
+Failover ({{ len .Values.failover.groups }} group(s)) writes through Poweradmin only; {{ if .Values.failover.dryRun }}DRY-RUN: decisions are only logged{{ else }}LIVE{{ end }}.
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "pdns-r53-sync.failover.fullname" . }} | grep -E 'group=|ERROR'
+{{- if .Values.failover.dryRun }}
+  Go live after reading them: helm -n {{ .Release.Namespace }} upgrade {{ .Release.Name }} <chart> --reuse-values --set failover.dryRun=false
+{{- end }}
+{{- end }}

@@ -159,3 +159,60 @@ affinity: {}
 
 # Additional env entries rendered into the container
 extraEnv: []
+
+# Health-checked DNS failover (optional second Deployment, same image, `python -m pa_sync failover`).
+# Each group owns one A/AAAA RRset in the zone (e.g. "edge") and rewrites it in PowerDNS through the
+# Poweradmin API v2 bulk endpoint with the addresses of healthy members. The change bumps the SOA serial,
+# so the sync daemon above mirrors it to Route53 like any other edit: nothing is written to Route53 directly,
+# no Route53 health checks or routing policies are needed, and no rejectNames exclusion is required.
+# The managed RRset is owned by this component: manual edits of it are reverted.
+failover:
+  enabled: false
+  # Decisions are only logged until a human sets this to false after reviewing the logs.
+  dryRun: true
+  # Liveness fails when the loop has not ticked for this long (>= 3 x the shortest check interval)
+  livenessMaxAge: 300
+  # Failover writes, so its Poweradmin user needs edit rights on the zone. Empty = reuse the sync's
+  # POWERADMIN_API_KEY. Set a key name to give failover its own editor key and keep the sync's key
+  # read-only: a key of secretEnv.existingSecret, or (without existingSecret) an extra entry of
+  # secretEnv.values, e.g. POWERADMIN_FAILOVER_API_KEY. That key is mounted into the failover pod only.
+  apiKeySecretKey: ""
+  groups: []
+  # - name: edge                     # managed record, relative to the zone ("@" for the apex)
+  #   type: A                        # A or AAAA
+  #   ttl: 60
+  #   mode: failover                 # failover: the most preferred healthy member; multivalue: every healthy member
+  #   members:                       # explicit members (relative names) with priorities (lower wins)
+  #     - name: edge.site1
+  #       priority: 10
+  #     - name: edge.site2
+  #       priority: 20
+  #   discover:                      # and/or: every A/AAAA name matching the regex becomes a member
+  #     regex: '^edge\.[a-z0-9-]+$'  # adding a node = creating its record in Poweradmin
+  #     priority: 100                # priority of discovered members not listed above
+  #   check:
+  #     scheme: http                 # http or https (https verifies the certificate against hostHeader)
+  #     port: 80
+  #     path: /healthz
+  #     hostHeader: ""               # default: the member FQDN; also used as TLS SNI
+  #     expectStatus: 200            # or a list
+  #     timeout: 5s
+  #     interval: 15s
+  #     fall: 3                      # consecutive failures before a member address is down
+  #     rise: 2                      # consecutive successes before it is up again
+  #     insecureSkipVerify: false
+  #   whenAllDown: keep              # keep: leave the record as it is; all: publish every member
+  #   minSwitchInterval: 60s         # fail-backs and additions wait this long after a switch; dropping a dead address never waits
+  #   preempt: true                  # failover mode: return to a more preferred member once it is healthy again
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 192Mi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
