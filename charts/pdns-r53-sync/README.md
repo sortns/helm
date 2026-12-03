@@ -15,7 +15,8 @@ pdns-r53-sync (exactly 1 pod)
 Route53 public hosted zone (registrar NS unchanged)
 ```
 
-Poweradmin/PowerDNS is the single source of truth; Route53 is a mirror.
+Poweradmin/PowerDNS is the single source of truth; Route53 is a mirror. The optional
+[failover](#failover-optional) component switches records by health checks, also only through Poweradmin.
 
 ## Safety rails
 
@@ -187,6 +188,9 @@ Alerts: `PdnsR53SyncStale`, `PdnsR53SyncPoweradminUnreachable`, `PdnsR53SyncUnsa
   Route53.
 - ACME clients that write `_acme-challenge` TXT records straight into Route53 need
   `filters.rejectNames: ["/^_acme-challenge/"]`, or the periodic sync may delete a challenge in flight.
+  When DNS-01 goes through PowerDNS/Poweradmin instead (create the TXT there, wait until the Route53
+  name servers answer it, validate), the sync carries the challenge and that exclusion must not be set:
+  it would keep the challenge out of Route53.
 - TXT values with `;` are written to Route53 in escaped form (`\;`, RFC 1035), which resolvers
   receive as plain `;`. After going live, check one record:
   `dig +short TXT _dmarc.example.com @<one of the awsdns servers>`.
@@ -194,7 +198,88 @@ Alerts: `PdnsR53SyncStale`, `PdnsR53SyncPoweradminUnreachable`, `PdnsR53SyncUnsa
   15 min. Lowering that is a manual one-off change of the SOA record in Route53; the sync never
   touches SOA.
 - NetworkPolicy (`networkPolicy.enabled`) only matters with a CNI that enforces it; egress needs
-  DNS and TCP/443 to Poweradmin and AWS.
+  DNS and TCP/443 to Poweradmin and AWS (failover: Poweradmin and the check ports).
+
+## Failover (optional)
+
+`failover.enabled: true` adds a second Deployment (same image, `python -m pa_sync failover`, exactly one
+pod, `Recreate`) that health-checks the members of a group and rewrites the group's A/AAAA RRset in
+PowerDNS through the Poweradmin API. Route53 health checks and routing policies are not used: the change
+bumps the SOA serial, and the sync above mirrors it to Route53 like any other edit, within
+`sync.pollInterval` seconds.
+
+```
+failover pod ── HTTP(S) GET <check.path> on each member IP, Host/SNI = member FQDN or check.hostHeader
+      │  GET  /api/v2/zones/{id}/records                (members' addresses, current RRset)
+      │  POST /api/v2/zones/{id}/records/bulk           (one transaction, one SOA serial bump)
+      ▼
+PowerDNS ── serial changed ──► sync pod ──► Route53
+```
+
+```yaml
+failover:
+  enabled: true
+  dryRun: true                  # decisions are only logged; flip after reading them
+  groups:
+    - name: edge                # edge.example.com is owned by failover from now on
+      type: A
+      ttl: 60
+      mode: failover            # or multivalue
+      members:
+        - {name: edge.site1, priority: 10}   # edge.site1.example.com A 192.0.2.11 (in Poweradmin)
+        - {name: edge.site2, priority: 20}   # edge.site2.example.com A 192.0.2.12
+      # discover: {regex: '^edge\.[a-z0-9-]+$'}  # adding a node = creating edge.<site> in Poweradmin
+      check: {scheme: https, port: 443, path: /healthz, timeout: 5s, interval: 15s, fall: 3, rise: 2}
+      whenAllDown: keep
+      minSwitchInterval: 60s
+```
+
+Sites then point at the group with a CNAME in Poweradmin (`www CNAME edge.example.com.`).
+
+| Behaviour | |
+|---|---|
+| Members | `members` (explicit priorities, lower wins) and/or every A/AAAA name matching `discover.regex` (relative names; priority `discover.priority`, then name order). Addresses come from Poweradmin, never from public DNS; disabled records are ignored. |
+| Health | per member address; the first probe sets the state, then `fall` consecutive failures mark it down and `rise` successes mark it up. Any non-`expectStatus` answer, timeout, TLS or connect error is a failure; redirects are not followed. HTTPS verifies the certificate for the Host name unless `insecureSkipVerify`. |
+| `failover` | publishes the addresses of the most preferred member with at least one healthy address. `preempt: false` stays on the current member after a fail-over instead of failing back. |
+| `multivalue` | publishes every healthy address. |
+| Nobody healthy | `whenAllDown: keep` (default) leaves the record as it is, so a checker that lost its own connectivity changes nothing; `all` publishes every member address. If the record is empty, every member address is published. The record is never emptied. |
+| Hysteresis | besides fall/rise, changes that only add addresses or fail back wait `minSwitchInterval` after the previous switch; removing a dead address never waits. |
+| Writes | only when the RRset differs (creates missing addresses, deletes extra ones, fixes TTL); one bulk request per change. A CNAME at the group name makes the group skip with an error. |
+| `dryRun` | logs `would publish ...` once per decision; never writes. |
+
+Notes:
+
+- The group RRset is owned by failover: manual edits of it in Poweradmin are reverted at the next check.
+  Do not list the group name in `filters.rejectNames` (the chart refuses an exact match) and do not use
+  private addresses for members: the sync never publishes private/special addresses to Route53.
+- Each switch is a single RRset update, so it stays far below the sync's octoDNS thresholds
+  (they apply from 10 records on: one change is at most 10 % against the 30 % / 20 % limits).
+- Failover writes, so its Poweradmin user needs edit rights on the zone (permission template with
+  `zone_content_edit_own`). By default it uses the sync's `POWERADMIN_API_KEY`; set
+  `failover.apiKeySecretKey` to a separate key in `secretEnv.existingSecret` to keep the sync's key
+  read-only. It never needs AWS credentials.
+- Probes come from the cluster: put the checker where its view of the members is representative,
+  and make `/healthz` on the members cheap. With `networkPolicy.enabled` the failover pod may reach
+  TCP/443 to public addresses (Poweradmin) and the check ports to any address.
+- `/healthz` = loop alive (liveness), `/readyz` = zone read and at least one group evaluated.
+
+| Metric | Meaning |
+|---|---|
+| `pa_failover_member_up{group,member,address}` | health after fall/rise |
+| `pa_failover_last_check_timestamp_seconds{group}` | last probe round |
+| `pa_failover_published{group,address}` | addresses currently published (value 1) |
+| `pa_failover_switches_total{group}` | address set changes written |
+| `pa_failover_healthy_addresses{group}`, `pa_failover_all_down{group}` | |
+| `pa_failover_probes_total{group,result}`, `pa_failover_api_errors_total{op}`, `pa_failover_group_errors_total{group,reason}` | |
+| `pa_failover_dry_run` | 1 in dry-run |
+
+Alerts (with `prometheusRule.enabled`): `PdnsFailoverAllDown`, `PdnsFailoverStale`, `PdnsFailoverPoweradminErrors`.
+
+Every switch is logged at WARNING:
+`failover group=edge/A published=[...] previous=[...] reason=member=edge.site2 healthy=[...] ops=2`.
+
+Rollback: `failover.enabled: false` removes the Deployment and leaves the record as last published;
+edit it in Poweradmin as usual from then on.
 
 ## Image
 

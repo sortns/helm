@@ -165,6 +165,79 @@
     "nodeSelector": { "type": "object" },
     "tolerations": { "type": "array" },
     "affinity": { "type": "object" },
-    "extraEnv": { "type": "array" }
+    "extraEnv": { "type": "array" },
+    "failover": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dryRun": { "type": "boolean" },
+        "livenessMaxAge": { "type": "number", "minimum": 30 },
+        "apiKeySecretKey": { "type": "string" },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "anyOf": [{ "required": ["members"] }, { "required": ["discover"] }],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "enum": ["A", "AAAA"] },
+              "ttl": { "type": "integer", "minimum": 1 },
+              "mode": { "enum": ["failover", "multivalue"] },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "priority": { "type": "integer" }
+                  }
+                }
+              },
+              "discover": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["regex"],
+                "properties": {
+                  "regex": { "type": "string", "minLength": 1 },
+                  "priority": { "type": "integer" }
+                }
+              },
+              "check": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "scheme": { "enum": ["http", "https"] },
+                  "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                  "path": { "type": "string", "pattern": "^/" },
+                  "hostHeader": { "type": "string" },
+                  "expectStatus": {
+                    "oneOf": [{ "type": "integer" }, { "type": "array", "items": { "type": "integer" }, "minItems": 1 }]
+                  },
+                  "timeout": { "type": ["string", "number"], "pattern": "^[0-9.]+(ms|s|m|h)?$" },
+                  "interval": { "type": ["string", "number"], "pattern": "^[0-9.]+(ms|s|m|h)?$" },
+                  "fall": { "type": "integer", "minimum": 1 },
+                  "rise": { "type": "integer", "minimum": 1 },
+                  "insecureSkipVerify": { "type": "boolean" }
+                }
+              },
+              "whenAllDown": { "enum": ["keep", "all"] },
+              "minSwitchInterval": { "type": ["string", "number"], "pattern": "^[0-9.]+(ms|s|m|h)?$" },
+              "preempt": { "type": "boolean" }
+            }
+          }
+        },
+        "resources": { "type": "object" },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": "object" }
+      }
+    }
   }
 }

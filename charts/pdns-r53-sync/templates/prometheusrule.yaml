@@ -43,4 +43,29 @@ spec:
             severity: {{ .Values.prometheusRule.severity }}
           annotations:
             summary: Route53 hosted zone check for {{ $zone }} fails (missing, renamed, private or duplicated zone)
+        {{- if .Values.failover.enabled }}
+        - alert: PdnsFailoverAllDown
+          expr: max by (group) (pa_failover_all_down{ {{- $sel -}} }) == 1
+          for: 2m
+          labels:
+            severity: {{ .Values.prometheusRule.severity }}
+          annotations:
+            summary: No healthy member in failover group {{ "{{" }} $labels.group {{ "}}" }} of {{ $zone }}
+            description: The published record is left as it was (whenAllDown=keep) or lists every member (whenAllDown=all). Check the members, or the checker's own connectivity.
+        - alert: PdnsFailoverStale
+          expr: time() - min by (group) (pa_failover_last_check_timestamp_seconds{ {{- $sel -}} }) > {{ .Values.prometheusRule.staleAfterSeconds }}
+          for: 5m
+          labels:
+            severity: {{ .Values.prometheusRule.severity }}
+          annotations:
+            summary: Failover group {{ "{{" }} $labels.group {{ "}}" }} of {{ $zone }} has not been checked for over {{ .Values.prometheusRule.staleAfterSeconds }}s
+            description: Poweradmin unreadable or the group is skipped (CNAME at the name, no member records); see the failover pod logs.
+        - alert: PdnsFailoverPoweradminErrors
+          expr: increase(pa_failover_api_errors_total{ {{- $sel -}} }[10m]) > 0
+          for: 10m
+          labels:
+            severity: {{ .Values.prometheusRule.severity }}
+          annotations:
+            summary: Failover for {{ $zone }} keeps failing to read or write records through the Poweradmin API
+        {{- end }}
 {{- end }}

@@ -19,7 +19,7 @@ You can then run `helm search repo sortns_charts` to see the charts
 | --- | --- |
 | `headscale` | Self-hosted Tailscale control plane with optional DERP and UI components |
 | `poweradmin` | Production-oriented Poweradmin deployment for PowerDNS with secure secret handling |
-| `pdns-r53-sync` | Mirrors a PowerDNS zone from the Poweradmin API to AWS Route53 (octoDNS, dry-run by default) |
+| `pdns-r53-sync` | Mirrors a PowerDNS zone from the Poweradmin API to AWS Route53 (octoDNS, dry-run by default), optional health-checked failover through Poweradmin |
 | `simple-app` | Generic application deployment starter chart |
 | `webapp` | Web application deployment chart |
 | `cron-task` | Scheduled workload chart |

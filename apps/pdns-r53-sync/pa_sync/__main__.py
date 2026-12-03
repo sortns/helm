@@ -3,6 +3,7 @@
   python -m pa_sync run     # daemon (default)
   python -m pa_sync plan    # one dry-run sync, prints the plan; never applies, whatever PA_SYNC_DRY_RUN says
   python -m pa_sync check   # connectivity and configuration self-test, prints no secrets
+  python -m pa_sync failover  # health-checked failover of RRsets in PowerDNS (separate Deployment)
 """
 
 import argparse
@@ -77,11 +78,23 @@ def check(settings):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pa_sync', description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument('command', nargs='?', default='run', choices=('run', 'plan', 'check'))
+    parser.add_argument('command', nargs='?', default='run', choices=('run', 'plan', 'check', 'failover'))
     parser.add_argument('--version', action='version', version=__version__)
     args = parser.parse_args(argv)
 
     _logging()
+    if args.command == 'failover':
+        from .failover import FailoverSettings
+        from .failover import main as run_failover
+
+        try:
+            load_secret_files()
+            run_failover(FailoverSettings.from_env())
+        except ConfigError as e:
+            logging.getLogger('pa_sync').error('configuration error: %s', e)
+            return 2
+        return 0
+
     try:
         load_secret_files()
         settings = Settings.from_env()

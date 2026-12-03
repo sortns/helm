@@ -1,0 +1,12 @@
+{{- if .Values.failover.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pdns-r53-sync.failover.fullname" . }}
+  labels:
+    {{- include "pdns-r53-sync.failover.labels" . | nindent 4 }}
+data:
+  # Groups managed by `python -m pa_sync failover` (validated again at start-up)
+  failover.yaml: |
+    {{- include "pdns-r53-sync.failover.config" . | nindent 4 }}
+{{- end }}
