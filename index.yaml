@@ -470,6 +470,28 @@ entries:
     version: 0.1.0
   pdns-r53-sync:
   - apiVersion: v2
+    appVersion: 0.2.0
+    created: "2026-12-03T11:38:59.029802508Z"
+    description: Mirrors a PowerDNS zone from the Poweradmin API v2 to AWS Route53
+      (octoDNS, single writer, dry-run by default), with optional health-checked DNS
+      failover written through Poweradmin
+    digest: 4ba5ef31f800434f1fc8842a6e75809b0bcbc18695f9d97ab7f41092c3a79436
+    home: https://github.com/sortns/helm/tree/master/apps/pdns-r53-sync
+    keywords:
+    - powerdns
+    - poweradmin
+    - route53
+    - octodns
+    - dns
+    - failover
+    name: pdns-r53-sync
+    sources:
+    - https://github.com/sortns/helm/tree/master/apps/pdns-r53-sync
+    type: application
+    urls:
+    - https://github.com/sortns/helm/releases/download/pdns-r53-sync-0.2.0/pdns-r53-sync-0.2.0.tgz
+    version: 0.2.0
+  - apiVersion: v2
     appVersion: 0.1.0
     created: "2026-10-14T19:45:00.792517445Z"
     description: Mirrors a PowerDNS zone from the Poweradmin API v2 to AWS Route53
@@ -616,4 +638,4 @@ entries:
     urls:
     - https://github.com/sortns/helm/releases/download/webapp-0.0.2/webapp-0.0.2.tgz
     version: 0.0.2
-generated: "2026-10-14T19:45:00.792630393Z"
+generated: "2026-12-03T11:38:59.029872603Z"
