@@ -532,6 +532,24 @@ entries:
     version: 0.1.0
   poweradmin:
   - apiVersion: v2
+    appVersion: 4.2.8
+    created: "2026-12-04T08:40:03.754642607Z"
+    description: Production-oriented Helm chart for Poweradmin on Kubernetes
+    digest: 669b4228d52511aa844da2ac3369736aa55019de2a8ac6d8fc872669f0c9e7c5
+    home: https://github.com/poweradmin/poweradmin
+    keywords:
+    - poweradmin
+    - powerdns
+    - dns
+    - administration
+    name: poweradmin
+    sources:
+    - https://github.com/poweradmin/poweradmin
+    type: application
+    urls:
+    - https://github.com/sortns/helm/releases/download/poweradmin-0.1.3/poweradmin-0.1.3.tgz
+    version: 0.1.3
+  - apiVersion: v2
     appVersion: 4.2.3
     created: "2026-06-04T16:44:03.404482885Z"
     description: Production-oriented Helm chart for Poweradmin on Kubernetes
@@ -657,4 +675,4 @@ entries:
     urls:
     - https://github.com/sortns/helm/releases/download/webapp-0.0.2/webapp-0.0.2.tgz
     version: 0.0.2
-generated: "2026-12-04T08:38:38.184715603Z"
+generated: "2026-12-04T08:40:03.754814247Z"
