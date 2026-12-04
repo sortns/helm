@@ -154,7 +154,20 @@ config:
   ephemeralNodeInactivityTimeout: "30m"
   nodeUpdateCheckInterval: "10s"
   disableCheckUpdates: true
+  # Removed in headscale 0.29 — ignored by this chart. Set "randomizeClientPort"
+  # at the top level of the ACL policy instead.
   randomizeClientPort: false
+
+  # headscale 0.29 node settings. node.expiry falls back to oidc.expiry and
+  # node.ephemeralInactivityTimeout to ephemeralNodeInactivityTimeout, so older
+  # values files keep working.
+  node:
+    expiry: ""
+    ephemeralInactivityTimeout: ""
+
+  # headscale 0.29: ask clients that support it to keep themselves up to date.
+  autoUpdate:
+    enabled: false
 
   # Taildrop — peer-to-peer file sharing (v0.28+)
   taildrop:
