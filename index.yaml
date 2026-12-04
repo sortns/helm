@@ -184,6 +184,25 @@ entries:
     version: 0.1.0
   headscale:
   - apiVersion: v2
+    appVersion: 0.29.8
+    created: "2026-12-04T08:38:38.184519816Z"
+    description: Self-hosted Tailscale control server with optional DERP relay support
+    digest: 020f4d8950cd78f7477ce2b7ee9696419ae20ea5f6bf45e78e175311003fd8ad
+    home: https://github.com/juanfont/headscale
+    keywords:
+    - headscale
+    - tailscale
+    - vpn
+    - wireguard
+    - derp
+    name: headscale
+    sources:
+    - https://github.com/juanfont/headscale
+    type: application
+    urls:
+    - https://github.com/sortns/helm/releases/download/headscale-0.6.0/headscale-0.6.0.tgz
+    version: 0.6.0
+  - apiVersion: v2
     appVersion: 0.28.0
     created: "2026-05-07T16:33:02.683944642Z"
     description: Self-hosted Tailscale control server with optional DERP relay support
@@ -638,4 +657,4 @@ entries:
     urls:
     - https://github.com/sortns/helm/releases/download/webapp-0.0.2/webapp-0.0.2.tgz
     version: 0.0.2
-generated: "2026-12-03T11:38:59.029872603Z"
+generated: "2026-12-04T08:38:38.184715603Z"
