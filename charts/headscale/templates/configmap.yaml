@@ -62,9 +62,24 @@ data:
       update_frequency: {{ .Values.derp.updateFrequency | quote }}
 
     disable_check_updates: {{ .Values.config.disableCheckUpdates }}
-    ephemeral_node_inactivity_timeout: {{ .Values.config.ephemeralNodeInactivityTimeout | quote }}
     node_update_check_interval: {{ .Values.config.nodeUpdateCheckInterval | quote }}
-    randomize_client_port: {{ .Values.config.randomizeClientPort }}
+    # headscale 0.29: `randomize_client_port` was removed from the server config
+    # (headscale refuses to start with it); set "randomizeClientPort" at the top
+    # level of the ACL policy instead. `config.randomizeClientPort` is ignored.
+
+    # headscale 0.29: node-level settings moved under `node:`
+    # (`ephemeral_node_inactivity_timeout` -> node.ephemeral.inactivity_timeout,
+    # `oidc.expiry` -> node.expiry; the old oidc.expiry key is fatal in 0.29).
+    node:
+      {{- with (.Values.config.node).expiry | default (.Values.config.oidc).expiry }}
+      expiry: {{ . | quote }}
+      {{- end }}
+      ephemeral:
+        inactivity_timeout: {{ (.Values.config.node).ephemeralInactivityTimeout | default .Values.config.ephemeralNodeInactivityTimeout | quote }}
+
+    # headscale 0.29: tailnet-wide client auto-update (clients that support it).
+    auto_update:
+      enabled: {{ (.Values.config.autoUpdate).enabled | default false }}
 
     taildrop:
       enabled: {{ .Values.config.taildrop.enabled }}
@@ -149,7 +164,6 @@ data:
       {{- else }}
       client_secret: {{ .Values.config.oidc.clientSecret | quote }}
       {{- end }}
-      expiry: {{ .Values.config.oidc.expiry | quote }}
       use_expiry_from_token: {{ .Values.config.oidc.useExpiryFromToken }}
       scope: {{ .Values.config.oidc.scope | toJson }}
       email_verified_required: {{ .Values.config.oidc.emailVerifiedRequired }}
