@@ -63,6 +63,8 @@ The following table lists the configurable parameters of the application chart a
 | `deployment.nodeSelector`                                    | Node labels for pod assignment                               |`{}`                                     |
 | `deployment.tolerations` | Toleration | `[]` |
 | `deployment.affinity`| Affinity | `{}` | 
+| `deployment.volumes` | Extra pod volumes (e.g. a ConfigMap with a CA bundle) | `[]` |
+| `deployment.volumeMounts` | Extra volume mounts for the app container | `[]` |
 
 
 
