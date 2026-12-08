@@ -606,6 +606,16 @@ entries:
   simple-app:
   - apiVersion: v2
     appVersion: 0.0.0
+    created: "2026-12-08T12:59:23.628298639Z"
+    description: A simple application for kubernetes
+    digest: a9d6f0279051bb12a4f9439da7fd0916575af661953984515535eddc687e95bd
+    name: simple-app
+    type: application
+    urls:
+    - https://github.com/sortns/helm/releases/download/simple-app-0.0.11/simple-app-0.0.11.tgz
+    version: 0.0.11
+  - apiVersion: v2
+    appVersion: 0.0.0
     created: "2026-03-24T12:50:02.079227784Z"
     description: A simple application for kubernetes
     digest: 5c9034b648cf3d4c63a51e4410218ba5f61bb287396a89f4ebb161cfe7c6de3b
@@ -675,4 +685,4 @@ entries:
     urls:
     - https://github.com/sortns/helm/releases/download/webapp-0.0.2/webapp-0.0.2.tgz
     version: 0.0.2
-generated: "2026-12-04T08:40:03.754814247Z"
+generated: "2026-12-08T12:59:23.628400671Z"
