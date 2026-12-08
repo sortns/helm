@@ -69,6 +69,20 @@ deployment:
   ##     value: my_value
   ##
 
+  volumes: []
+  ## @param deployment.volumes Extra pod volumes (e.g. a ConfigMap with a CA bundle)
+  ## volumes:
+  ##   - name: ca
+  ##     configMap:
+  ##       name: my-ca
+
+  volumeMounts: []
+  ## @param deployment.volumeMounts Extra volume mounts for the app container
+  ## volumeMounts:
+  ##   - name: ca
+  ##     mountPath: /etc/my-ca
+  ##     readOnly: true
+
 
   resources: {}
     # # We usually recommend not to specify default resources and to leave this as a conscious
